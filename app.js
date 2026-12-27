@@ -7,6 +7,7 @@
 
   /* ---------- words ---------- */
   document.querySelectorAll("[data-t]").forEach(n => n.textContent = C[n.dataset.t]);
+  const goal = C.journey[C.journey.length - 1]; $("#open").textContent = `Open to ${goal.name}. ${goal.place}.`;
   $("#title").innerHTML = C.title.map(esc).join("<br>"); $("#quote").textContent = C.quote;
   document.querySelectorAll("[data-resume]").forEach(a => C.resume ? a.href = C.resume : a.remove());
   $("#doorT").textContent = C.door.title; $("#doorP").textContent = C.door.text;
@@ -63,7 +64,7 @@
   };
   const cases = C.core.map((p, i) => {
     const d = el("article", "case", `<div><p class="mono">${esc(p.kind)}</p><h2>${esc(p.name)}</h2><p class="tag">${esc(p.tag)}</p><div class="steps">${p.steps.map(s => `<div><p class="mono">${esc(s[0])}</p><p>${esc(s[1])}</p></div>`).join("")}</div><div class="dash"><i></i><i></i><i></i></div><p class="stack">${esc(p.stack)}</p>${p.live ? `<a class="ghost" href="${p.live}" target="_blank" rel="noopener">Live site<i>↗</i></a>` : ""}${p.link ? `<a class="ghost" href="${p.link}" target="_blank" rel="noopener">Code<i>↗</i></a>` : `<p class="closed">Code not public yet</p>`}</div><div class="card" aria-hidden="true">${demo[p.id]}</div>`);
-    $("#cores").append(d); const b = el("button", "", esc(p.name)); b.onclick = () => go(top("#coreS") + (i * .9 + .65) * vh); $("#tabs").append(b);
+    $("#cores").append(d); const b = el("button", "", esc(p.name)); b.onclick = () => toCase(i); $("#tabs").append(b);
     return { d, b, card: d.querySelector(".card"), steps: [...d.querySelectorAll(".steps>div")], dash: [...d.querySelectorAll(".dash i")] };
   });
 
@@ -79,74 +80,81 @@
   const stops = C.journey.map(j => { const d = el("div", "", `<p class="mono">${esc(j.when)}</p><h3>${esc(j.name)}</h3><p><strong>${esc(j.place)}</strong></p><p>${esc(j.text)}</p>`); $("#stops").append(d); return d; });
 
   /* ---------- layout ---------- */
-  $("#coreS").style.height = 200 + 90 * cases.length + "vh";
-  $("#workS").style.height = 280 + 42 * (C.work.length - 1) + "vh";
-  let vw, vh, A, small; const door = $("#door"), note = $("#note"), wires = $("#wires"), T = {};
+  let step = -1;
+  const PACE = 1.35, GAP = .26; $("#workS").style.height = 240 + 100 * GAP * (C.work.length - 1) + "vh";
+  let vw, vh, A, small, full, per = .55, tall = 1, dirty = true; const door = $("#door"), note = $("#note"), wires = $("#wires"), T = {};
   const top = s => $(s).getBoundingClientRect().top + scrollY;
   function layout() {
-    vw = document.documentElement.clientWidth; vh = $("#hall").clientHeight; small = vw <= 800 || vw <= vh;
+    vw = document.documentElement.clientWidth; vh = $("#hall").clientHeight; small = vw <= 800 || vw <= vh; dirty = true;
+    full = !small && vh >= 740; per = full ? .55 : .75; step = -1; $("#coreS").classList.toggle("full", full); $("#coreS").style.height = 200 + 100 * per * cases.length + "vh";
     const h = small ? vh * .44 : vh * .65, w = small ? Math.min(vw * .66, h * .74) : Math.min(vw * .26, h * .64);
     A = { w, h, x: (vw - w) / 2, y: small ? vh * .27 : vh * .13 };
     Object.assign(note.style, { left: A.x + w * .13 + "px", top: A.y + h * .19 + "px", width: w * .78 + "px", height: h * .75 + "px" });
     const e = parseFloat(getComputedStyle($(".nav")).paddingLeft), pos = small ? [[e, .1], [vw * .54, .1], [e, .76], [vw * .54, .76]] : [[vw * .08, .15], [vw * .73, .15], [vw * .1, .59], [vw * .73, .59]];
     stats.forEach((s, i) => { s.d.style.left = pos[i][0] + "px"; s.d.style.top = pos[i][1] * vh + "px"; });
     wires.innerHTML = small ? "" : stats.map((s, i) => { const L = i % 2 === 0, y0 = pos[i][1] * vh + 34, y1 = A.y + h * (i < 2 ? .3 : .62), x1 = L ? A.x - 12 : A.x + w + 12, x0 = L ? A.x - vw * .075 : A.x + w + vw * .075, xm = mix(x0, x1, .42); return `<g><path pathLength="1" stroke-dasharray="1" d="M${x0} ${y0}H${xm}L${x1} ${y1}"/><circle cx="${x1}" cy="${y1}" r="3.5"/></g>`; }).join("");
-    ["story", "workS", "coreS", "skillS", "journeyS", "proofS", "contactS"].forEach(k => T[k] = top("#" + k)); resizeBalls();
+    ["story", "workS", "coreS", "skillS", "journeyS", "proofS", "contactS"].forEach(k => T[k] = top("#" + k)); tall = Math.max(1, document.documentElement.scrollHeight - innerHeight); resizeBalls();
   }
+  const toCase = i => go(T.coreS + (per * (i + (full ? .5 : .8)) - .1) * vh);
   const go = y => scrollTo({ top: y, behavior: still ? "auto" : "smooth" });
-  const spot = { top: () => 0, about: () => T.story + 3.65 * vh, work: () => T.workS + 1.05 * vh, projects: () => T.coreS + .2 * vh, skills: () => T.skillS + .3 * vh, journey: () => T.journeyS + .3 * vh, contact: () => T.contactS };
-  document.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'), f = a && spot[a.hash.slice(1)]; if (f) { e.preventDefault(); go(f()); } });
+  const spot = { top: () => 0, about: () => T.story + 3.65 / PACE * vh, work: () => T.workS + 1.05 * vh, projects: () => T.coreS + .2 * vh, skills: () => T.skillS + .3 * vh, journey: () => T.journeyS + .3 * vh, contact: () => T.contactS };
+  document.addEventListener("click", e => { const m = e.target.closest("[data-case]"); if (m) return toCase(+m.dataset.case); const a = e.target.closest('a[href^="#"]'), f = a && spot[a.hash.slice(1)]; if (f) { e.preventDefault(); go(f()); } });
 
   /* ---------- scenes, driven by a smoothed scroll position ---------- */
-  const reel = new Reel(C.work), N = C.work.length, order = C.reel.map(n => C.work.findIndex(w => w.name === n)).filter(i => i >= 0); let shown = -1, step = -1, stop = -1, num = -1, mx = 0, sx = 0;
+  const N = C.work.length, order = C.reel.map(n => C.work.findIndex(w => w.name === n)).filter(i => i >= 0), reel = new Reel(C.work, order); let shown = -1, stop = -1, num = -1, mx = 0, sx = 0;
   addEventListener("pointermove", e => mx = e.clientX / innerWidth - .5, { passive: true });
   const swap = [...$("#plate").children]; swap.forEach(n => n.classList.add("swap"));
   function plate(i) {
     if (i === shown) return; const first = shown < 0; shown = i; swap.forEach(n => n.classList.add("go"));
-    setTimeout(() => { const w = C.work[shown]; $("#wKind").textContent = w.kind; $("#wName").textContent = w.name; $("#wText").textContent = w.text; $("#wNum").textContent = `${shown + 1} / ${N}`; $("#wStack").textContent = w.stack; $("#wLinks").innerHTML = outs(w); $("#prev").disabled = shown === 0; $("#next").disabled = shown === N - 1; swap.forEach(n => n.classList.remove("go")); }, first ? 0 : 200);
+    setTimeout(() => { const w = C.work[shown]; $("#wKind").textContent = w.kind; $("#wName").textContent = w.name; $("#wText").textContent = w.text; $("#wNum").textContent = `${shown + 1} / ${N}`; $("#wStack").textContent = w.stack; $("#wLinks").innerHTML = `<button data-case="${C.core.findIndex(c => c.name === w.name)}">Full story</button>` + outs(w); $("#prev").disabled = shown === 0; $("#next").disabled = shown === N - 1; swap.forEach(n => n.classList.remove("go")); }, first ? 0 : 200);
   }
-  const jump = d => go(T.workS + (1 + .42 * cl(shown + d, 0, N - 1)) * vh); $("#prev").onclick = () => jump(-1); $("#next").onclick = () => jump(1);
+  const jump = d => go(T.workS + (1 + GAP * cl(shown + d, 0, N - 1)) * vh); $("#prev").onclick = () => jump(-1); $("#next").onclick = () => jump(1);
+  /* numbers count up on their own clock, so a paused scroll never shows a half-finished figure */
+  function count(n, o, d) { const id = n.run = (n.run || 0) + 1, t = performance.now(), put = c => n.textContent = fmt(o.n * c, d) + o.suffix; if (still) return put(1); (function up() { if (n.run !== id) return; const k = cl((performance.now() - t) / 800); put(1 - Math.pow(1 - k, 3)); if (k < 1) requestAnimationFrame(up); })(); }
   function story(p) {
-    const shut = io(cl((p - .35) / .75)), open = io(cl((p - 2.05) / .75)), shut2 = io(cl((p - 4) / .65)), k = shut * (1 - open) + shut2;
+    const shut = io(cl((p - .35) / .75)), open = io(cl((p - 2.05) / .75)), k = shut * (1 - open);
     const c0 = 28 * (1 - ss(-.12, 0, p)); $("#story .stage").style.setProperty("--r", c0 + "px"); const r = mix(c0, A.w / 2, cl(k * 1.15)), b = mix(0, 6, k);
     door.style.clipPath = `inset(${A.y * k}px ${(vw - A.x - A.w) * k}px ${(vh - A.y - A.h) * k}px ${A.x * k}px round ${r}px ${r}px ${b}px ${b}px)`;
-    const g = ss(5, 5.7, p); $("#story .stage").style.setProperty("--dusk", ss(4.6, 5.35, p)); door.style.opacity = 1 - g; door.style.transform = `translateY(${g * 5}vh)`;
-    note.style.opacity = 1 - ss(1.72, 2, p); note.style.transform = `translateY(${-ss(1.72, 2, p) * 24}px)`;
-    $("#pale").style.opacity = ss(1.85, 2.15, p) * (1 - ss(4.5, 4.8, p));
-    const box = $("#aboutBox"), av = ss(2.45, 2.8, p) * (1 - ss(4.42, 4.68, p)); box.style.visibility = av > 0 ? "visible" : "hidden"; box.style.opacity = av;
+    const g = ss(4.4, 4.95, p); $("#story .stage").style.setProperty("--dusk", ss(4.4, 4.9, p)); door.style.opacity = 1 - g; door.style.visibility = g < 1 ? "" : "hidden";
+    note.style.opacity = 1 - ss(1.72, 2, p); note.style.transform = `translateY(${-ss(1.72, 2, p) * 24}px) scale(${mix(small ? 1.4 : 1.8, 1, shut)})`;
+    $("#pale").style.opacity = ss(1.85, 2.15, p);
+    const box = $("#aboutBox"), av = ss(2.45, 2.8, p); box.style.visibility = av > 0 && g < 1 ? "visible" : "hidden"; box.style.opacity = av;
     $("#arch").style.transform = `translateY(${(1 - ss(2.45, 3, p)) * 40}px)`;
     words.forEach((w, i) => w.style.opacity = still ? 1 : mix(.12, 1, cl((p - 2.6) / .75 * (words.length + 5) - i, 0, 5) / 5));
     $("#bioP").style.opacity = ss(3.2, 3.45, p); $("#meta").style.opacity = ss(3.35, 3.6, p);
     const out = 1 - ss(1.8, 2.1, p);
-    stats.forEach((s, i) => { const a = ss(.6 + i * .06, .95 + i * .06, p) * out, c = 1 - Math.pow(1 - cl((p - .65 - i * .05) / .7), 3); s.d.style.opacity = a; s.b.textContent = fmt(s.n * (still ? 1 : c), s.d0) + s.suffix; });
+    stats.forEach((s, i) => { const a = ss(.6 + i * .06, .95 + i * .06, p) * out, lit = a > .05; s.d.style.opacity = a; if (lit !== s.lit) { s.lit = lit; if (lit) count(s.b, s, s.d0); } });
     [...wires.children].forEach((q, i) => { const d = ss(.95 + i * .05, 1.35 + i * .05, p); q.firstChild.style.strokeDashoffset = 1 - d; q.lastChild.style.opacity = ss(.95, 1, d); q.style.opacity = out; });
     $("#hint").style.opacity = ss(1.25, 1.45, p) * out;
   }
   function curve(sec, y) { const t = (T[sec.id] - y) / vh; if (t <= 0 || t >= 1) { sec.style.clipPath = ""; return; } const k = 1 - t, R = Math.max(vw, vh * .8) * (.62 + 7 * k * k * k); sec.style.clipPath = `circle(${R}px at 50% ${R}px)`; }
   const rises = [...document.querySelectorAll(".rise")];
 
-  let cur = scrollY, t0 = performance.now();
+  const here = [["about", "story"], ["work", "workS"], ["projects", "coreS"], ["skills", "skillS"], ["journey", "journeyS"], ["contact", "contactS"]], marks = [...document.querySelectorAll(".bar nav a")]; let sec = "";
+  let cur = scrollY, last = -1, t0 = performance.now();
   function frame(now) {
-    const dt = Math.min(.05, (now - t0) / 1000); t0 = now; const y = scrollY; cur += (y - cur) * (still ? 1 : 1 - Math.exp(-dt * 9)); if (Math.abs(y - cur) < .4) cur = y; sx += (mx - sx) * .05;
-    const time = still ? 0 : now / 1000;
+    const raw = now - t0, dt = Math.min(.05, raw / 1000); t0 = now; const y = scrollY; cur += (y - cur) * (still ? 1 : 1 - Math.exp(-dt * (small ? 24 : 16))); if (Math.abs(y - cur) < .4) cur = y; sx += (mx - sx) * .05;
+    const time = still ? 0 : now / 1000, moved = cur !== last || dirty; last = cur; dirty = false;
+    if (moved) { $("#far").style.transform = `scaleX(${cl(y / tall)})`; const at = here.filter(h => y > T[h[1]] - vh * .4).pop()?.[0] || ""; if (at !== sec) { sec = at; marks.forEach(a => a.hash === "#" + at ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")); } }
+    if (y < vh || (y > T.workS - vh && y < T.coreS)) reel.pace(raw);
     if (y < vh) { reel.host($("#reel")); const sp = .5, L = order.length * sp, list = order.map((k, i) => ({ i: k, a: ((i * sp - time * .11 - .62 + L / 2) % L + L) % L - L / 2 + sx * .05, d: .95, e: 1 })); reel.draw({ R: 3.6, C: .4, fill: small ? .46 : .235, O: small ? .5 : .43, cull: 1.2 }, list, time); }
-    if (y > T.story - vh && y < T.workS) story((cur - T.story) / vh);
+    if (moved && y > T.story - vh && y < T.workS + vh) story((cur - T.story) / vh * PACE);
     if (y > T.workS - vh && y < T.coreS + vh * .1) {
-      reel.host($("#hall")); const p = (cur - T.workS) / vh, z = io(cl((p + .45) / 1.1)), q = cl((p - 1) / .42, 0, N - 1), i0 = Math.floor(q), f = cl((q - i0 - .3) / .7), pos = cl(i0 + f * f * (3 - 2 * f), 0, N - 1);
+      reel.host($("#hall")); const p = (cur - T.workS) / vh, z = io(cl((p + .45) / 1.1)), q = cl((p - 1) / GAP, 0, N - 1), i0 = Math.floor(q), f = cl((q - i0 - .3) / .7), pos = cl(i0 + f * f * (3 - 2 * f), 0, N - 1);
       const sp = .66, list = C.work.map((_, i) => { const a = (i - pos) * sp, side = cl(Math.abs(a) / sp); return { i, a: a + sx * .04, d: mix(1, .55, side), e: i === 0 ? 1 : ss(.3, .8, p) }; });
       reel.draw({ R: 2.6, C: mix(4.6, 1.4, z), C0: 1.4, fill: small ? .86 : .47, O: mix(.05, small ? .12 : .13, z), L: -.54, cull: 1.35 }, list, time);
       plate(Math.round(pos)); const v = ss(.5, .85, p); $("#plate").style.opacity = v; $("#wNum").style.opacity = v; $("#plate").inert = v < .5; $("#hall .tl").style.opacity = $("#hall .tc").style.opacity = v;
     }
-    if (y > T.coreS - vh && y < T.skillS + vh) { const s = Math.min(cases.length * 3 - 1, Math.floor(Math.max(0, (cur - T.coreS) / vh + .1) / .3)); if (s !== step) { step = s; const c = Math.floor(s / 3), k = s % 3; $("#cNum").textContent = `${c + 1} / ${cases.length}`; const tb = $("#tabs"), on = cases[c].b; tb.scrollTo({ left: on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2, behavior: still ? "auto" : "smooth" }); cases.forEach((o, i) => { o.d.classList.toggle("on", i === c); o.b.classList.toggle("on", i === c); const m = i === c ? k : i < c ? 2 : -1; o.card.className = "card" + (m < 0 ? "" : " s" + m + (m > 1 ? " s1" : "") ); o.steps.forEach((x, j) => x.classList.toggle("on", j === (m < 0 ? 0 : m))); o.dash.forEach((x, j) => x.classList.toggle("on", j <= m)); }); } }
+    if (y > T.coreS - vh && y < T.skillS + vh) { const s = Math.min(cases.length * 3 - 1, Math.floor(Math.max(0, (cur - T.coreS) / vh + .1) / (per / 3))); if (s !== step) { step = s; const c = Math.floor(s / 3), k = s % 3; $("#cNum").textContent = `${c + 1} / ${cases.length}`; const tb = $("#tabs"), on = cases[c].b; tb.scrollTo({ left: on.offsetLeft - (tb.clientWidth - on.offsetWidth) / 2, behavior: still ? "auto" : "smooth" }); cases.forEach((o, i) => { o.d.classList.toggle("on", i === c); o.b.classList.toggle("on", i === c); const m = i === c ? k : i < c ? 2 : -1; o.card.className = "card" + (m < 0 ? "" : " s1 s2"); o.steps.forEach((x, j) => x.classList.toggle("on", j === (m < 0 ? 0 : m))); o.dash.forEach((x, j) => x.classList.toggle("on", j <= m)); }); } }
     if (y > T.skillS - vh && y < T.journeyS + vh) balls(dt, y > T.skillS - vh * .45);
     if (y > T.journeyS - vh && y < T.proofS + vh) {
-      const J = C.journey, p = cl((cur - T.journeyS) / vh / 1.85) * (J.length - 1), i = Math.min(J.length - 2, Math.floor(p)), f = p - i, e = f * f * (3 - 2 * f), yr = mix(J[i].at, J[i + 1].at, e), k = Math.round(p);
+      const J = C.journey, p = cl((cur - T.journeyS) / vh / 1.4) * (J.length - 1), i = Math.min(J.length - 2, Math.floor(p)), f = p - i, e = f * f * (3 - 2 * f), yr = mix(J[i].at, J[i + 1].at, e), k = Math.round(p);
       prog.setAttribute("stroke-dasharray", `${(yr - Y[0]) / (Y[Y.length - 1] - Y[0])} 2`); const [x, w] = at(yr, 158), [u, v] = at(yr, 112); for (const [a, b] of [["x1", u], ["y1", v], ["x2", x], ["y2", w]]) hand.setAttribute(a, b); knob.setAttribute("cx", x); knob.setAttribute("cy", w);
-      $("#year").textContent = p > J.length - 1.08 ? J[J.length - 1].big : Math.floor(yr + .02);
+      $("#year").textContent = J[k].big;
       if (k !== stop) { stop = k; stops.forEach((s, j) => s.classList.toggle("on", j === k)); }
     }
-    if (y > T.proofS - vh) { const M = C.numbers, p = cl((cur - T.proofS) / vh / 2 + .02, 0, .999) * M.length, i = Math.floor(p), c = still ? 1 : 1 - Math.pow(1 - cl((p - i) / .45), 3), o = M[i]; $("#nBig").textContent = fmt(o.n * c, o.d) + o.suffix; $("#nBar").style.transform = `scaleX(${p / M.length})`; if (i !== num) { num = i; $("#nSrc").innerHTML = o.src[1] ? `Check it: <a href="${o.src[1]}" target="_blank" rel="noopener">${esc(o.src[0])}</a>` : `Source: ${esc(o.src[0])}`; $("#nLab").textContent = o.label; } }
-    rises.forEach(s => curve(s, y));
+    if (y > T.proofS - vh) { const M = C.numbers, p = cl((cur - T.proofS) / vh / 1.4 + .02, 0, .999) * M.length, i = Math.floor(p), o = M[i]; $("#nBar").style.transform = `scaleX(${p / M.length})`; if (i !== num) { num = i; count($("#nBig"), o, o.d); $("#nSrc").innerHTML = o.src[1] ? `Check it: <a href="${o.src[1]}" target="_blank" rel="noopener">${esc(o.src[0])}</a>` : `Source: ${esc(o.src[0])}`; $("#nLab").textContent = o.label; } }
+    if (moved) rises.forEach(s => curve(s, y));
     requestAnimationFrame(frame);
   }
 
